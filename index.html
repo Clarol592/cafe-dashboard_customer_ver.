@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>現場看板｜即時座位</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Serif+TC:wght@400;600&display=swap');
+
+  :root {
+    --bg: #f5f4f0;
+    --panel: #ffffff;
+    --border: #e2e0d8;
+    --green: #3a9e4a;
+    --yellow: #b88a10;
+    --red: #cc3b2a;
+    --text: #1a1a18;
+    --muted: #9a9890;
+    --accent: #4a6741;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--panel);
+  }
+
+  header h1 {
+    font-family: 'Noto Serif TC', serif;
+    font-size: 16px;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+  }
+
+  header .sub {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .updated {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dot-live {
+    width: 7px; height: 7px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; } 50% { opacity: 0.3; }
+  }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr;
+    gap: 1px;
+    background: var(--border);
+    overflow: hidden;
+  }
+
+  section {
+    background: var(--panel);
+    padding: 14px 18px;
+    overflow-y: auto;
+  }
+
+  /* frozen bottom bar */
+  .crowd-section {
+    background: var(--panel);
+    padding: 12px 18px;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .section-label {
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ── LEFT: floor sections ── */
+  .seats-panel { grid-row: 1 / 2; }
+
+  .floor-block {
+    margin-bottom: 16px;
+  }
+  .floor-block:last-child { margin-bottom: 0; }
+
+  .floor-label {
+    font-family: 'Noto Serif TC', serif;
+    font-size: 13px;
+    color: var(--text);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .floor-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .type-group {
+    margin-bottom: 10px;
+  }
+  .type-group:last-child { margin-bottom: 0; }
+
+  .type-group-label {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    margin-bottom: 6px;
+  }
+
+  /* 5-column grid per type group */
+  .seat-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+
+  .seat-box {
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 7px 3px;
+    aspect-ratio: 1 / 1;
+    transition: background 0.3s, border-color 0.3s;
+  }
+
+  .seat-box.limited {
+    aspect-ratio: unset;
+    min-height: 0;
+    padding: 8px 3px;
+  }
+
+  .seat-box.available { background: #f0faf0; border-color: #a8d8a8; }
+  .seat-box.limited   { background: #fdf8e8; border-color: #dfc86a; }
+  .seat-box.occupied  { background: #faf8f8; border-color: #e8d8d6; }
+
+  .seat-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+  }
+  .seat-box.available .seat-dot { background: var(--green); }
+  .seat-box.limited   .seat-dot { background: var(--yellow); }
+  .seat-box.occupied  .seat-dot { background: #ddd; }
+
+  .seat-no {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+  }
+  .seat-box.available .seat-no { color: var(--green); }
+  .seat-box.limited   .seat-no { color: var(--yellow); }
+  .seat-box.occupied  .seat-no { color: #c0b8b4; }
+
+  .seat-limit-note {
+    font-size: 10px;
+    color: var(--yellow);
+    text-align: center;
+    line-height: 1.2;
+    font-weight: 500;
+  }
+
+  /* ── RIGHT ── */
+  .stats-panel { grid-row: 1 / 2; }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .stat-row:last-child { border-bottom: none; }
+
+  .stat-row-type {
+    font-family: 'Noto Serif TC', serif;
+    font-size: 17px;
+  }
+
+  .stat-counts {
+    display: flex;
+    gap: 18px;
+    font-size: 15px;
+  }
+
+  .count-available { color: var(--green); }
+  .count-limited   { color: var(--yellow); }
+  .count-occupied  { color: var(--red); }
+
+  /* ── BOTTOM ── */
+
+  .crowd-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    height: 80px;
+    margin-bottom: 8px;
+  }
+
+  .bar-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    height: 100%;
+  }
+
+  .bar-body {
+    width: 100%;
+    border-radius: 3px 3px 0 0;
+    transition: height 0.7s ease;
+  }
+
+  .bar-body.green  { background: #6dc87a; }
+  .bar-body.yellow { background: #e8c44a; }
+  .bar-body.red    { background: #e06050; }
+
+  .bar-col.now .bar-body { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .bar-hour { font-size: 10px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+  .bar-col.now .bar-hour { color: var(--accent); font-weight: 500; }
+
+  .now-tag {
+    font-size: 9px;
+    background: var(--accent);
+    color: white;
+    padding: 1px 5px;
+    border-radius: 2px;
+    margin-top: 2px;
+  }
+
+  .crowd-footer-row {
+    display: flex;
+    gap: 20px;
+    font-size: 11px;
+    color: var(--muted);
+    align-items: center;
+  }
+
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>現場座位看板</h1>
+  <span class="sub">Site Dashboard</span>
+  <div class="updated">
+    <span class="dot-live"></span>
+    <span id="update-time">剛剛更新</span>
+  </div>
+</header>
+
+<main>
+
+  <section class="seats-panel">
+    <div class="section-label">即時可用座位 · Available Now</div>
+    <div id="seats-panel"></div>
+  </section>
+
+  <section class="stats-panel">
+    <div class="section-label">座位類型統計 · By Type</div>
+    <div id="stats-panel"></div>
+  </section>
+
+</main>
+
+<div class="crowd-section">
+  <div class="section-label">預期時段燈號 · Crowd Forecast</div>
+  <div class="crowd-chart" id="crowd-chart"></div>
+  <div class="crowd-footer-row">
+    <div class="legend-item"><div class="legend-dot" style="background:#6dc87a"></div>低峰 Low</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#e8c44a"></div>中等 Moderate</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#e06050"></div>高峰 Peak</div>
+    <span style="margin-left:auto">建議於綠色時段前來</span>
+  </div>
+</div>
+
+<script>
+const seats = [
+  // 一樓
+  { id: 1,  floor: 1, type: '大桌',  status: 'available', note: '' },
+  { id: 2,  floor: 1, type: '大桌',  status: 'occupied',  note: '' },
+  { id: 3,  floor: 1, type: '大桌',  status: 'limited',   note: '限至 19:00' },
+  { id: 4,  floor: 1, type: '圓桌',  status: 'available', note: '' },
+  { id: 5,  floor: 1, type: '圓桌',  status: 'occupied',  note: '' },
+  { id: 6,  floor: 1, type: '圓桌',  status: 'limited',   note: '限至 18:30' },
+  { id: 7,  floor: 1, type: '圓桌',  status: 'occupied',  note: '' },
+  { id: 8,  floor: 1, type: '沙發區', status: 'available', note: '' },
+  { id: 9,  floor: 1, type: '沙發區', status: 'occupied',  note: '' },
+  { id: 10, floor: 1, type: '沙發區', status: 'available', note: '' },
+  { id: 11, floor: 1, type: '吧台',  status: 'available', note: '' },
+  { id: 12, floor: 1, type: '吧台',  status: 'occupied',  note: '' },
+  { id: 13, floor: 1, type: '吧台',  status: 'available', note: '' },
+  { id: 14, floor: 1, type: '吧台',  status: 'occupied',  note: '' },
+  { id: 15, floor: 1, type: '吧台',  status: 'available', note: '' },
+  // 二樓
+  { id: 16, floor: 2, type: '大桌',  status: 'occupied',  note: '' },
+  { id: 17, floor: 2, type: '大桌',  status: 'available', note: '' },
+  { id: 18, floor: 2, type: '圓桌',  status: 'available', note: '' },
+  { id: 19, floor: 2, type: '圓桌',  status: 'limited',   note: '限至 20:00' },
+  { id: 20, floor: 2, type: '圓桌',  status: 'occupied',  note: '' },
+  { id: 21, floor: 2, type: '圓桌',  status: 'available', note: '' },
+  { id: 22, floor: 2, type: '沙發區', status: 'limited',   note: '限至 20:30' },
+  { id: 23, floor: 2, type: '沙發區', status: 'available', note: '' },
+  { id: 24, floor: 2, type: '沙發區', status: 'occupied',  note: '' },
+  { id: 25, floor: 2, type: '沙發區', status: 'available', note: '' },
+  { id: 26, floor: 2, type: '吧台',  status: 'available', note: '' },
+  { id: 27, floor: 2, type: '吧台',  status: 'available', note: '' },
+  { id: 28, floor: 2, type: '吧台',  status: 'occupied',  note: '' },
+  { id: 29, floor: 2, type: '吧台',  status: 'occupied',  note: '' },
+  { id: 30, floor: 2, type: '吧台',  status: 'available', note: '' },
+];
+
+const types = ['大桌','圓桌','沙發區','吧台'];
+const floors = [1, 2];
+
+function renderSeatPanel() {
+  const panel = document.getElementById('seats-panel');
+  panel.innerHTML = floors.map(f => {
+    const floorSeats = seats.filter(s => s.floor === f);
+    const typeGroups = types.map(t => {
+      const group = floorSeats.filter(s => s.type === t);
+      if (!group.length) return '';
+      const boxes = group.map(s => {
+        const limitLine = s.status === 'limited'
+          ? `<div class="seat-limit-note">${s.note.replace('限至 ','')}</div>`
+          : '';
+        return `
+          <div class="seat-box ${s.status}">
+            <div class="seat-dot"></div>
+            <div class="seat-no">${String(s.id).padStart(2,'0')}</div>
+            ${limitLine}
+          </div>`;
+      }).join('');
+      return `
+        <div class="type-group">
+          <div class="type-group-label">${t}</div>
+          <div class="seat-row">${boxes}</div>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="floor-block">
+        <div class="floor-label">${f === 1 ? '一樓' : '二樓'}</div>
+        ${typeGroups}
+      </div>`;
+  }).join('');
+}
+
+function renderStats() {
+  const panel = document.getElementById('stats-panel');
+  panel.innerHTML = types.map(t => {
+    const group = seats.filter(s => s.type === t);
+    const avail = group.filter(s => s.status === 'available').length;
+    const lim   = group.filter(s => s.status === 'limited').length;
+    const occ   = group.filter(s => s.status === 'occupied').length;
+    return `
+      <div class="stat-row">
+        <div class="stat-row-type">${t}</div>
+        <div class="stat-counts">
+          <span class="count-available">空 ${avail}</span>
+          <span class="count-limited">限 ${lim}</span>
+          <span class="count-occupied">滿 ${occ}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+const crowdData = [
+  { hour: '11:30', level: 65, color: 'red'    },
+  { hour: '12:30', level: 77, color: 'red'    },
+  { hour: '13:30', level: 77, color: 'red'    },
+  { hour: '14:30', level: 75, color: 'red'    },
+  { hour: '15:30', level: 63, color: 'yellow' },
+  { hour: '16:30', level: 59, color: 'yellow' },
+  { hour: '17:30', level: 58, color: 'yellow' },
+  { hour: '18:30', level: 51, color: 'yellow' },
+  { hour: '19:30', level: 47, color: 'green'  },
+  { hour: '20:30', level: 41, color: 'green'  },
+  { hour: '21:30', level: 23, color: 'green'  },
+];
+
+function renderCrowd() {
+  const now = new Date().getHours();
+  const chart = document.getElementById('crowd-chart');
+  const maxH = 80;
+  chart.innerHTML = crowdData.map(d => {
+    const h = parseInt(d.hour);
+    const isNow = h === now;
+    const hPx = Math.round((d.level / 100) * maxH);
+    return `
+      <div class="bar-col ${isNow ? 'now' : ''}">
+        <div class="bar-body ${d.color}" style="height:0px" data-h="${hPx}"></div>
+        <div class="bar-hour">${d.hour}</div>
+        ${isNow ? '<div class="now-tag">NOW</div>' : ''}
+      </div>`;
+  }).join('');
+
+  setTimeout(() => {
+    document.querySelectorAll('.bar-body').forEach(el => {
+      el.style.height = el.dataset.h + 'px';
+    });
+  }, 80);
+}
+
+let sec = 0;
+document.getElementById('update-time').textContent = '剛剛更新';
+setInterval(() => {
+  sec += 30;
+  document.getElementById('update-time').textContent = `${sec} 秒前更新`;
+}, 30000);
+
+renderSeatPanel();
+renderStats();
+renderCrowd();
+
+setInterval(() => {
+  const idx = Math.floor(Math.random() * seats.length);
+  seats[idx].status = ['available','occupied'][Math.floor(Math.random() * 2)];
+  if (seats[idx].status !== 'limited') seats[idx].note = '';
+  renderSeatPanel();
+  renderStats();
+  sec = 0;
+  document.getElementById('update-time').textContent = '剛剛更新';
+}, 15000);
+</script>
+</body>
+</html>
